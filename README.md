@@ -254,3 +254,9 @@ wgmesh delete-tunnel -uuid "<server-uuid>"
 | **`HTTP 401` ou `HTTP 403` na API remota** | API Key/Secret incorretos ou usuário sem ACL | Verifique a chave/secret e marque a permissão `VPN: WireGuard Mesh Manager` no usuário da Filial. |
 | **`write: message too long` ou `timeout while awaiting headers` via LAN/VPN** | Falta de MSS Clamping nos túneis WireGuard (MTU 1420) ou conexão saindo pelo link default | Configure **Max MSS = `1360`** em **Firewall → Settings → Normalization** (`WireGuard (Group)`) **em ambos os firewalls** e selecione a interface **`[LAN]`** no campo *Sair pela Interface*. |
 | **Par bloqueado `CGNAT × CGNAT`** | Ambas as WANs estão atrás de CGNAT | Pelo menos um dos lados precisa ter IP público fixo para receber o handshake inicial. |
+
+---
+
+## Licença
+
+Este projeto está licenciado sob a **MIT License** — consulte o arquivo [LICENSE](LICENSE) para mais detalhes.

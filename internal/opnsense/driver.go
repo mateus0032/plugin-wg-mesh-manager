@@ -899,10 +899,7 @@ func ApplySitePlan(plan planner.SitePlan, dryRun bool) (*ApplyReport, error) {
 		}
 		rep.Actions = append(rep.Actions, fmt.Sprintf("  + SNAT simetrico + Gateway %s (%s) + Tunnel In reply-to", t.GatewayName, t.RemoteTunnelIP))
 	}
-	rep.Actions = append(rep.Actions, fmt.Sprintf("Gateway Group: %s (%d membros)", plan.GatewayGroup, len(plan.Tunnels)))
-	if plan.EnableSelfRoute {
-		rep.Actions = append(rep.Actions, fmt.Sprintf("Acesso local (self) -> %s via %s + Anti-Leak", plan.RemoteSite.LANCIDR, plan.GatewayGroup))
-	}
+	rep.Actions = append(rep.Actions, "Gateway Group e Probe Link: configuracao manual")
 
 	if dryRun {
 		return rep, nil
@@ -1239,8 +1236,8 @@ echo "STEP2_OK servers_added=$addedSrvs servers_skipped=$skippedSrvs rules_added
 `, planFile, planFile)
 }
 
-// phpStep3InterfacesAndGateways atribui as interfaces wgX -> optN, cria os Gateways (GW_WG_*)
-// e cria o Gateway Group do site — tudo em modo estritamente aditivo.
+// phpStep3InterfacesAndGateways atribui as interfaces wgX -> optN e cria os Gateways (GW_WG_*)
+// em modo estritamente aditivo. Gateway Group e Probe Link permanecem manuais.
 func phpStep3InterfacesAndGateways(planFile string) string {
 	return fmt.Sprintf(`
 require_once('/usr/local/opnsense/mvc/script/load_phalcon.php');
@@ -1293,21 +1290,17 @@ if ($addedIfs > 0) {
     \OPNsense\Core\Config::getInstance()->save();
 }
 
-// 3. Criar Gateways MVC (\OPNsense\Routing\Gateways) — somente aditivo
+// 3. Criar Gateways MVC (\OPNsense\Routing\Gateways) — somente aditivo (Gateway Group fica manual)
 $gwMdl = new \OPNsense\Routing\Gateways();
 $existingGws = [];
 foreach ($gwMdl->gateway_item->iterateItems() as $u => $g) {
     $existingGws[(string)$g->name] = $u;
 }
 $addedGws = 0;
-$groupMembers = [];
-$tier = 1;
 foreach ($plan['tunnels'] as $t) {
     $name = $t['name'];
     $gwName = $t['gateway_name'];
     if (!isset($wgOptMap[$name]) || $gwName === '' || empty($t['remote_tunnel_ip'])) continue;
-    $groupMembers[] = $gwName . '|' . min($tier, 5);
-    $tier++;
     if (isset($existingGws[$gwName])) continue;
     $g = $gwMdl->gateway_item->Add();
     $g->disabled = '0';
@@ -1330,41 +1323,16 @@ if ($addedGws > 0) {
         exit(1);
     }
     $gwMdl->serializeToConfig();
+    \OPNsense\Core\Config::getInstance()->save();
 }
-
-// 4. Criar Gateway Group em <gateways><gateway_group> — somente aditivo
-$cfgObj = \OPNsense\Core\Config::getInstance()->object();
-if (!isset($cfgObj->gateways)) {
-    $cfgObj->addChild('gateways');
-}
-$grpExists = false;
-$grpName = (string)($plan['gateway_group'] ?? '');
-foreach ($cfgObj->gateways->gateway_group as $gg) {
-    if ((string)$gg->name === $grpName) {
-        $grpExists = true;
-        break;
-    }
-}
-$addedGrp = 0;
-if ($grpName !== '' && !$grpExists && count($groupMembers) > 0) {
-    $gg = $cfgObj->gateways->addChild('gateway_group');
-    $gg->addChild('name', $grpName);
-    foreach ($groupMembers as $mem) {
-        $gg->addChild('item', $mem);
-    }
-    $gg->addChild('trigger', 'down');
-    $gg->addChild('descr', 'Grupo WireGuard Multi-WAN para ' . ($plan['remote_site']['name'] ?? $grpName));
-    $addedGrp = 1;
-}
-\OPNsense\Core\Config::getInstance()->save();
 
 file_put_contents(%q . '.step3', json_encode(['wg_opt_map' => $wgOptMap]));
-echo "STEP3_OK interfaces_added=$addedIfs gateways_added=$addedGws group_added=$addedGrp\n";
+echo "STEP3_OK interfaces_added=$addedIfs gateways_added=$addedGws\n";
 `, planFile, planFile)
 }
 
-// phpStep4TunnelRules cria SNAT simétrico nos túneis, regras de entrada com reply-to
-// e acesso local (self) + Anti-Leak — tudo em modo estritamente aditivo.
+// phpStep4TunnelRules cria SNAT simétrico nos túneis e regras de entrada com reply-to
+// em modo estritamente aditivo.
 func phpStep4TunnelRules(planFile string) string {
 	return fmt.Sprintf(`
 require_once('/usr/local/opnsense/mvc/script/load_phalcon.php');
@@ -1386,15 +1354,7 @@ foreach ($fltMdl->snatrules->rule->iterateItems() as $u => $r) {
 
 $siteCat   = $cats[$plan['site_category']] ?? '';
 $catSnatWg = $cats['SNAT - TUNEIS WG'] ?? '';
-$catPin    = $cats['FLOATING - PINNING WAN'] ?? '';
-$catLeak   = $cats['FLOATING - ANTI-LEAK'] ?? '';
 $tag       = $plan['remote_site']['code'] ?? 'SITE';
-
-$allWans = [];
-foreach ($plan['local_site']['wans'] as $w) {
-    if (!empty($w['id'])) $allWans[] = $w['id'];
-}
-$allWansCsv = implode(',', $allWans);
 
 $addedRules = 0;
 $addedSnat = 0;
@@ -1440,46 +1400,6 @@ foreach ($plan['tunnels'] as $t) {
             $r->description = $dIn;
             $addedRules++;
         }
-    }
-}
-
-// 3. Acesso local (self) -> LAN remota via Gateway Group + Anti-Leak nas WANs
-$remoteLan = trim((string)($plan['remote_site']['lan_cidr'] ?? ''));
-$grpName   = trim((string)($plan['gateway_group'] ?? ''));
-if (!empty($plan['enable_self_route']) && $remoteLan !== '' && $grpName !== '' && $allWansCsv !== '') {
-    $dSelf = "[{$tag}] Acesso local (self) para {$remoteLan} via {$grpName}";
-    if (!isset($existingDesc[$dSelf])) {
-        $r = $fltMdl->rules->rule->Add();
-        $r->enabled = '1';
-        $r->action = 'pass';
-        $r->quick = '1';
-        $r->interface = $allWansCsv;
-        $r->direction = 'out';
-        $r->ipprotocol = 'inet';
-        $r->protocol = 'any';
-        $r->source_net = '(self)';
-        $r->destination_net = $remoteLan;
-        $r->gateway = $grpName;
-        $r->categories = trim("{$siteCat},{$catPin}", ',');
-        $r->description = $dSelf;
-        $addedRules++;
-    }
-
-    $dSelfLeak = "[{$tag}] Anti-Leak (self): bloqueia vazamento para {$remoteLan} pelas WANs";
-    if (!isset($existingDesc[$dSelfLeak])) {
-        $r = $fltMdl->rules->rule->Add();
-        $r->enabled = '1';
-        $r->action = 'block';
-        $r->quick = '1';
-        $r->interface = $allWansCsv;
-        $r->direction = 'out';
-        $r->ipprotocol = 'inet';
-        $r->protocol = 'any';
-        $r->source_net = '(self)';
-        $r->destination_net = $remoteLan;
-        $r->categories = trim("{$siteCat},{$catLeak}", ',');
-        $r->description = $dSelfLeak;
-        $addedRules++;
     }
 }
 

@@ -21,7 +21,7 @@ Plugin nativo para **OPNsense 26.x+** composto por um motor em **Go estático (`
 
 ## Visão Geral e Problema Resolvido
 
-Fechar VPNs WireGuard em firewalls OPNsense com **múltiplas WANs** (ex.: WAN1 + WAN2 + link CGNAT) exige dezenas de objetos sincronizados nos dois lados: chaves Curve25519 + PSK, sub-redes `/30`, portas UDP sem conflito, regras de entrada na WAN, regras Floating de **Pinning** e **Anti-Leak**, **Source NAT `route-to` com `static-port`**, atribuição de interfaces `wgX`, **Gateways**, **Gateway Groups**, **SNAT simétrico** e regras de entrada com **`reply-to`**.
+Fechar VPNs WireGuard em firewalls OPNsense com **múltiplas WANs** (ex.: WAN1 + WAN2 + link CGNAT) exige dezenas de objetos sincronizados nos dois lados: chaves Curve25519 + PSK, sub-redes `/30`, portas UDP sem conflito, regras de entrada na WAN, regras Floating de **Pinning** e **Anti-Leak**, **Source NAT `route-to` com `static-port`**, atribuição de interfaces `wgX`, **Gateways**, **SNAT simétrico** e regras de entrada com **`reply-to`**.
 
 O **WireGuard Mesh Manager** automatiza todo esse ciclo em um único local, com dois modos de provisionamento:
 
@@ -50,9 +50,9 @@ O **WireGuard Mesh Manager** automatiza todo esse ciclo em um único local, com 
 - **Driver OPNsense MVC em 4 passos:** executa processos PHP separados para evitar o cache interno do `ModelRelationField` no OPNsense 26.x:
   1. Categorias + Peers (`\OPNsense\WireGuard\Client`)
   2. Instâncias (`\OPNsense\WireGuard\Server`) + WAN In + Floating Pinning + Anti-Leak + SNAT `route-to` (`static-port`)
-  3. Atribuição de interfaces `wgX → optN` + Gateways (`\OPNsense\Routing\Gateways`) + Gateway Group
-  4. SNAT Simétrico nos túneis (`SNAT - TUNEIS WG`) + Entrada nos túneis com `reply-to` + Acesso local `(self) → LAN remota` + Anti-Leak
-- **ProbeLink:** o cadastro de novos Gateway Groups no ProbeLink permanece **manual** por design.
+  3. Atribuição de interfaces `wgX → optN` + Gateways individuais (`\OPNsense\Routing\Gateways`)
+  4. SNAT Simétrico nos túneis (`SNAT - TUNEIS WG`) + Entrada nos túneis com `reply-to`
+- **Gateway Group e [Probe Link](https://github.com/mateus0032/plugin-probe-opnsense-go):** a criação de **Gateway Groups** no OPNsense e o cadastro de grupos no **[Probe Link](https://github.com/mateus0032/plugin-probe-opnsense-go)** permanecem **manuais** por design, dando total controle sobre tiers e políticas de failover.
 
 ### 3. Status ao Vivo (`wg show`)
 - Aba **Status** dedicada com atualização automática a cada **2 segundos** (ativa apenas enquanto a aba está visível, com opção de pausar).

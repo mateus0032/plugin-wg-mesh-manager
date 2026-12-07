@@ -1163,8 +1163,7 @@ $(function () {
 
   function formatPlanSummary(mp) {
     let lines = ['=== PLANO GERADO AUTOMATICAMENTE (' + mp.local_plan.tunnels.length + ' TÚNEL/TÚNEIS) ==='];
-    lines.push('Gateway Group Local:  ' + mp.local_plan.gateway_group);
-    lines.push('Gateway Group Filial: ' + mp.remote_plan.gateway_group);
+    lines.push('Nota: Gateway Group e Probe Link ficam sob configuração manual.');
     lines.push('');
     mp.local_plan.tunnels.forEach(function (t, i) {
       let rt = mp.remote_plan.tunnels[i];

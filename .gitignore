@@ -10,17 +10,26 @@ vendor/
 coverage.*
 *.prof
 
-# Env / secrets
+# Env / secrets / plugin runtime
 .env
 .env.*
 *.pem
 *.key
+*.wgmesh
+*.bak
+*.bak_*
+*.tar.gz
 
-# Claude Code local settings
-.claude/settings.local.json
+# AI / Agent local config
+.agents/
+.claude/
 
 # OS / editors
 .DS_Store
+._*
+Thumbs.db
 .idea/
 .vscode/
 *.swp
+*.swo
+*~

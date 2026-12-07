@@ -1,0 +1,5 @@
+<menu>
+    <VPN>
+        <WGMesh VisibleName="WireGuard Mesh Manager" cssClass="fa fa-sitemap fa-fw" url="/ui/wgmesh/" order="55" />
+    </VPN>
+</menu>

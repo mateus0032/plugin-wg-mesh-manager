@@ -1,0 +1,10 @@
+<acl>
+    <page-vpn-wgmesh>
+        <name>VPN: WireGuard Mesh Manager</name>
+        <patterns>
+            <pattern>ui/wgmesh/*</pattern>
+            <pattern>ui/wgmesh</pattern>
+            <pattern>api/wgmesh/*</pattern>
+        </patterns>
+    </page-vpn-wgmesh>
+</acl>

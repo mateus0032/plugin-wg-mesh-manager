@@ -1,0 +1,26 @@
+# Build output
+dist/
+bin/
+*.exe
+*.test
+*.out
+
+# Go
+vendor/
+coverage.*
+*.prof
+
+# Env / secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp

@@ -1,6 +1,6 @@
 # WireGuard Mesh Manager (Orquestrador Multi-WAN para OPNsense)
 
-Plugin nativo para **OPNsense 26.x+** composto por um motor em **Go estático (`CGO_ENABLED=0`, zero dependências externas)** + interface **WebGUI MVC nativa** (`VPN → WireGuard Mesh Manager`), projetado para criar, gerenciar e monitorar malhas **Multi-WAN WireGuard** entre Matriz e Filiais — incluindo ambientes com **IP Público Fixo**, **múltiplos links de fibra** e **Starlink / CGNAT**.
+Plugin nativo para **OPNsense 26.x+** composto por um motor em **Go estático (`CGO_ENABLED=0`, zero dependências externas)** + interface **WebGUI MVC nativa** (`VPN → WireGuard Mesh Manager`), projetado para criar, gerenciar e monitorar malhas **Multi-WAN WireGuard** entre Matriz e Filiais — incluindo ambientes com **IP Público Fixo**, **múltiplos links de fibra** e **links atrás de CGNAT**.
 
 ---
 
@@ -21,12 +21,12 @@ Plugin nativo para **OPNsense 26.x+** composto por um motor em **Go estático (`
 
 ## Visão Geral e Problema Resolvido
 
-Fechar VPNs WireGuard em firewalls OPNsense com **múltiplas WANs** (ex.: TopFibra + AllRede + Starlink) exige dezenas de objetos sincronizados nos dois lados: chaves Curve25519 + PSK, sub-redes `/30`, portas UDP sem conflito, regras de entrada na WAN, regras Floating de **Pinning** e **Anti-Leak**, **Source NAT `route-to` com `static-port`**, atribuição de interfaces `wgX`, **Gateways**, **Gateway Groups**, **SNAT simétrico** e regras de entrada com **`reply-to`**.
+Fechar VPNs WireGuard em firewalls OPNsense com **múltiplas WANs** (ex.: WAN1 + WAN2 + link CGNAT) exige dezenas de objetos sincronizados nos dois lados: chaves Curve25519 + PSK, sub-redes `/30`, portas UDP sem conflito, regras de entrada na WAN, regras Floating de **Pinning** e **Anti-Leak**, **Source NAT `route-to` com `static-port`**, atribuição de interfaces `wgX`, **Gateways**, **Gateway Groups**, **SNAT simétrico** e regras de entrada com **`reply-to`**.
 
 O **WireGuard Mesh Manager** automatiza todo esse ciclo em um único local, com dois modos de provisionamento:
 
 - **Modo 1 — Conexão Direta via API (Filial com IP Fixo ou alcançável via VPN):** a Matriz conecta diretamente no OPNsense da filial via HTTPS (com escolha de interface de origem: LAN, Link WAN ou Túnel WG), descobre automaticamente as WANs/IPs públicos e aplica os túneis nos **dois firewalls com 1 clique**.
-- **Modo 2 — Bootstrap Offline (`.wgmesh`) para Filiais em Starlink / CGNAT:** quando a filial está atrás de CGNAT sem porta de entrada, a Matriz gera um arquivo `.wgmesh` criptografado (**AES-256-GCM + PBKDF2-SHA256** com validade configurável). Basta abrir a WebGUI da filial (ex.: via AnyDesk/RustDesk), importar o arquivo, vincular cada WAN às interfaces reais da filial e aplicar.
+- **Modo 2 — Bootstrap Offline (`.wgmesh`) para Filiais em CGNAT:** quando a filial está atrás de CGNAT sem porta de entrada, a Matriz gera um arquivo `.wgmesh` criptografado (**AES-256-GCM + PBKDF2-SHA256** com validade configurável). Basta abrir a WebGUI da filial (ex.: via acesso remoto), importar o arquivo, vincular cada WAN às interfaces reais da filial e aplicar.
 
 ---
 
@@ -39,7 +39,7 @@ O **WireGuard Mesh Manager** automatiza todo esse ciclo em um único local, com 
 
 ### 2. Criação de Múltiplos Túneis (Multi-WAN)
 - **Fluxo simples por pares de interfaces:** adicione 1 ou vários túneis de uma vez escolhendo apenas `Interface Local → Interface da Filial`.
-- **Detecção automática de rede:** detecta IPs públicos ativos (PPPoE, DHCP, IP estático, VLAN via `net.InterfaceByName` + fallback `ifconfig`), identifica automaticamente interfaces CGNAT/Starlink e normaliza a rede LAN (`192.168.10.1/24` → `192.168.10.0/24`).
+- **Detecção automática de rede:** detecta IPs públicos ativos (PPPoE, DHCP, IP estático, VLAN via `net.InterfaceByName` + fallback `ifconfig`), identifica automaticamente interfaces CGNAT e normaliza a rede LAN (`10.0.10.1/24` → `10.0.10.0/24`).
 - **Inversão automática de papel (CGNAT × IP Público):**
   - **Local = CGNAT × Filial = IP Público:** o lado local atua como **Iniciador (Peer)** com `Endpoint` apontando para o IP público da filial e `Keepalive = 25s` (sem abrir WAN In local); a filial atua como **Respondedor** com WAN In aberta e Endpoint vazio.
   - **Local = IP Público × Filial = CGNAT:** inverso automático.
@@ -140,27 +140,27 @@ make clean
 
 ### Instalar ou Atualizar via SSH
 
-#### Opção A — Usuário não-root com `sudo` e porta SSH customizada (ex.: `dev`, porta `22123`)
+#### Opção A — Usuário não-root com `sudo` e porta SSH customizada (ex.: porta `2222`)
 ```sh
-# 1. Enviar o pacote para o OPNsense (ajuste IP/usuário/porta conforme o firewall)
-scp -P 22123 dist/opnsense-wgmesh-1.0.0-freebsd-amd64.tar.gz dev@192.168.0.111:/tmp/
+# 1. Enviar o pacote para o OPNsense (ajuste usuário, porta e IP conforme o firewall)
+scp -P 2222 dist/opnsense-wgmesh-1.0.0-freebsd-amd64.tar.gz usuario@<IP_DO_FIREWALL>:/tmp/
 
 # 2. Extrair e executar o instalador
-ssh -t -p 22123 dev@192.168.0.111 'rm -rf /tmp/wgmesh-pkg && mkdir -p /tmp/wgmesh-pkg && tar -xzf /tmp/opnsense-wgmesh-1.0.0-freebsd-amd64.tar.gz -C /tmp/wgmesh-pkg && sudo sh /tmp/wgmesh-pkg/scripts/install-opnsense.sh'
+ssh -t -p 2222 usuario@<IP_DO_FIREWALL> 'rm -rf /tmp/wgmesh-pkg && mkdir -p /tmp/wgmesh-pkg && tar -xzf /tmp/opnsense-wgmesh-1.0.0-freebsd-amd64.tar.gz -C /tmp/wgmesh-pkg && sudo sh /tmp/wgmesh-pkg/scripts/install-opnsense.sh'
 ```
 
 #### Opção B — Usuário `root` (porta padrão `22`; adicione `-P PORTA` / `-p PORTA` se customizada)
 ```sh
 # 1. Enviar o pacote para o OPNsense
-scp dist/opnsense-wgmesh-1.0.0-freebsd-amd64.tar.gz root@192.168.0.111:/tmp/
+scp dist/opnsense-wgmesh-1.0.0-freebsd-amd64.tar.gz root@<IP_DO_FIREWALL>:/tmp/
 
 # 2. Extrair e executar o instalador
-ssh root@192.168.0.111 'rm -rf /tmp/wgmesh-pkg && mkdir -p /tmp/wgmesh-pkg && tar -xzf /tmp/opnsense-wgmesh-1.0.0-freebsd-amd64.tar.gz -C /tmp/wgmesh-pkg && sh /tmp/wgmesh-pkg/scripts/install-opnsense.sh'
+ssh root@<IP_DO_FIREWALL> 'rm -rf /tmp/wgmesh-pkg && mkdir -p /tmp/wgmesh-pkg && tar -xzf /tmp/opnsense-wgmesh-1.0.0-freebsd-amd64.tar.gz -C /tmp/wgmesh-pkg && sh /tmp/wgmesh-pkg/scripts/install-opnsense.sh'
 ```
 
 #### Validar a instalação via SSH (opcional)
 ```sh
-ssh -t -p 22123 dev@192.168.0.111 'sudo wgmesh version && sudo wgmesh status'
+ssh -t -p 2222 usuario@<IP_DO_FIREWALL> 'sudo wgmesh version && sudo wgmesh status'
 ```
 
 Após instalar, faça **Ctrl+Shift+R** (ou **Cmd+Shift+R**) na WebGUI do OPNsense e acesse **VPN → WireGuard Mesh Manager**.
@@ -170,7 +170,7 @@ Após instalar, faça **Ctrl+Shift+R** (ou **Cmd+Shift+R**) na WebGUI do OPNsens
 ### Desinstalar (preservando 100% do `/conf/config.xml`)
 
 ```sh
-ssh -t -p 22123 dev@192.168.0.111 'sudo sh /tmp/wgmesh-pkg/scripts/uninstall-opnsense.sh'
+ssh -t -p 2222 usuario@<IP_DO_FIREWALL> 'sudo sh /tmp/wgmesh-pkg/scripts/uninstall-opnsense.sh'
 ```
 
 ---
@@ -184,7 +184,7 @@ Acesse **VPN → WireGuard Mesh Manager**:
    - **Editar:** abre o modal com os dados da Instância e do Peer vinculado; mantenha marcada a opção de sincronização para propagar alterações de IP Público e Porta UDP automaticamente para as regras de Firewall e SNAT.
    - **Deletar:** remove a instância e limpa em cascata Peer exclusivo, regras de Firewall/SNAT, Gateway e interface `optN` vinculada.
 2. **Aba `Criar Túneis (Multi-WAN)`:**
-   - **Passo 1:** escolha entre **Conectar direto na Filial via API** (informando URL, interface de origem `LAN`/`LINK`/`WG`, API Key e Secret) ou **Gerar arquivo `.wgmesh`** (para filiais em Starlink/CGNAT).
+   - **Passo 1:** escolha entre **Conectar direto na Filial via API** (informando URL, interface de origem `LAN`/`LINK`/`WG`, API Key e Secret) ou **Gerar arquivo `.wgmesh`** (para filiais atrás de CGNAT).
    - **Passo 2:** clique em **+ Adicionar Túnel** para vincular 1 ou mais pares `Interface Local → Interface da Filial`. Confira a **Porta UDP** (sugerida automaticamente) e o badge de direção/validação.
    - **Passo 3:** clique em **Simular (Dry-Run)** para revisar tudo antes, e depois em **Criar Túneis na Matriz + Filial (API)** ou **Aplicar Aqui e Baixar `.wgmesh` da Filial**.
 3. **Aba `Importar .wgmesh (Filial)`:**
@@ -217,15 +217,15 @@ wgmesh plan -in request.json -out mesh_plan.json
 wgmesh apply -in site_plan.json -dry-run
 wgmesh apply -in site_plan.json
 
-# Exportar, inspecionar e importar bundle criptografado .wgmesh (Modo Starlink/CGNAT)
+# Exportar, inspecionar e importar bundle criptografado .wgmesh (Modo CGNAT / Offline)
 wgmesh export-bundle -in mesh_plan.json -out filial.wgmesh -pass "SenhaForte123" -ttl-hours 24
 wgmesh inspect-bundle -in filial.wgmesh -pass "SenhaForte123"
 wgmesh import-bundle -in filial.wgmesh -pass "SenhaForte123" -wanmap wanmap.json -dry-run
 wgmesh import-bundle -in filial.wgmesh -pass "SenhaForte123" -wanmap wanmap.json
 
-# Descobrir ou aplicar remotamente via API HTTPS (Modo IP Fixo)
-wgmesh discover-remote -url "https://192.168.20.1:10443" -source-ip "192.168.0.111" -key "KEY" -secret "SECRET" -insecure
-wgmesh push-remote -url "https://192.168.20.1:10443" -source-ip "192.168.0.111" -key "KEY" -secret "SECRET" -in remote_plan.json -dry-run
+# Descobrir ou aplicar remotamente via API HTTPS (Modo IP Fixo / VPN)
+wgmesh discover-remote -url "https://<IP_FILIAL>:<PORTA>" -source-ip "<IP_ORIGEM_LOCAL>" -key "KEY" -secret "SECRET" -insecure
+wgmesh push-remote -url "https://<IP_FILIAL>:<PORTA>" -source-ip "<IP_ORIGEM_LOCAL>" -key "KEY" -secret "SECRET" -in remote_plan.json -dry-run
 
 # Editar ou deletar túnel existente (com sincronização/limpeza de regras + backup)
 wgmesh update-tunnel -req update.json
@@ -253,4 +253,4 @@ wgmesh delete-tunnel -uuid "<server-uuid>"
 | **`HTTP 404` ao conectar na Filial via API** | Plugin ainda não instalado no OPNsense da Filial | Instale o mesmo pacote `.tar.gz` na Filial. |
 | **`HTTP 401` ou `HTTP 403` na API remota** | API Key/Secret incorretos ou usuário sem ACL | Verifique a chave/secret e marque a permissão `VPN: WireGuard Mesh Manager` no usuário da Filial. |
 | **`write: message too long` ou `timeout while awaiting headers` via LAN/VPN** | Falta de MSS Clamping nos túneis WireGuard (MTU 1420) ou conexão saindo pelo link default | Configure **Max MSS = `1360`** em **Firewall → Settings → Normalization** (`WireGuard (Group)`) **em ambos os firewalls** e selecione a interface **`[LAN]`** no campo *Sair pela Interface*. |
-| **Par bloqueado `CGNAT × CGNAT`** | Ambas as WANs estão atrás de CGNAT/Starlink | Pelo menos um dos lados precisa ter IP público fixo para receber o handshake inicial. |
+| **Par bloqueado `CGNAT × CGNAT`** | Ambas as WANs estão atrás de CGNAT | Pelo menos um dos lados precisa ter IP público fixo para receber o handshake inicial. |
